@@ -10,7 +10,7 @@
 
 ## 设计取舍
 
-刻意保持精简，只做"账号 + AI 能力代理"这一件事：不含支付/订阅体系（`User` 模型没有任何订阅字段，所有账号默认平等，只做限流），不含多端数据云同步，不含后台管理面板。要不要收费、怎么收费、要不要存对话记录，都留给使用者自己决定和实现。
+刻意保持精简，只做"账号 + AI 能力代理"这一件事：不含支付/订阅体系（`User` 模型没有任何订阅字段，所有账号默认平等），不含多端数据云同步，不含后台管理面板。带可选的**按用户每日用量配额**（自建部署的成本控制）和面向硬件的 **device token**（设备不存邮箱密码）。要不要向用户收费、怎么收费、要不要存对话记录，仍留给部署方自己实现。
 
 ## 服务商支持
 
@@ -27,7 +27,9 @@
 
 | 接口 | 说明 |
 |---|---|
-| `POST /api/v1/auth/register` `/login` `/me` `/logout` `/change-password` `/delete-account` | 账号体系，JWT 鉴权，`token_version` 机制支持登出即时吊销旧 token |
+| `POST /api/v1/auth/register` `/login` `/me` `/logout` `/change-password` `/delete-account` | 账号体系，JWT 鉴权；登出/改密吊销用户 JWT |
+| `POST /api/v1/auth/devices` `GET /devices` `DELETE /devices/{id}` | **设备 token**（`saiyia_d_…`）。用用户 JWT 创建；硬件上 `Authorization: Bearer …` 调用 AI |
+| `GET /api/v1/auth/usage` | 当日用量 vs 每日配额（UTC）。超限时代理接口返回 429 |
 | `POST /api/v1/chat/completions` | 代理到 `CHAT_PROVIDER` 选定的服务商（OpenAI 兼容格式，支持流式） |
 | `POST /api/v1/audio/tts` | 一次性语音合成，返回完整 MP3 |
 | `POST /api/v1/audio/tts/stream` | 流式语音合成，边合成边吐裸 PCM（采样率因服务商而异，响应的 `Content-Type` 里带具体值），首字延迟低，适合边收边播 |
@@ -46,9 +48,26 @@ curl http://localhost:8000/api/v1/health
 
 ### 鉴权
 
-先调 `/api/v1/auth/register` 或 `/login` 拿到 JWT，之后所有请求带 `Authorization: Bearer <token>`。
+**用户 JWT（App / 后台配设备）：** `register` / `login` 拿到 `access_token`。
 
-WebSocket 握手如果客户端不方便自定义 header（浏览器原生 WebSocket 就是这样），也可以把 token 放 query string：`wss://.../asr/stream?token=xxx`，服务端两种方式都认。
+**设备 token（推荐给 ESP32 等硬件）：** 用用户 JWT 调一次 `POST /api/v1/auth/devices`，把返回的 `saiyia_d_…` 烧进设备；之后所有 AI 请求用设备 token，**不要**在板子上存邮箱密码。
+
+```bash
+curl -s -X POST http://localhost:8000/api/v1/auth/devices \
+  -H "Authorization: Bearer $USER_JWT" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"客厅机器人"}'
+# token 只显示一次，请立刻保存
+```
+
+- 登出/改密只吊销 **用户 JWT**，设备 token 需 `DELETE /api/v1/auth/devices/{id}` 单独吊销  
+- 设备 token **不能** 创建新设备或改密码  
+
+WebSocket 也可 `?token=xxx`（JWT 或 `saiyia_d_…` 均可）。
+
+### 每日用量配额
+
+自建部署的成本控制（UTC 日界）。`QUOTA_ENABLED=false` 可关闭。查询：`GET /api/v1/auth/usage`。超限返回 **429**。
 
 ### 实时语音识别协议
 
@@ -127,9 +146,10 @@ WebSocket 握手如果客户端不方便自定义 header（浏览器原生 WebSo
 
 ```
 app/
-├── config.py           # 环境变量配置、服务商选择
-├── database.py         # User 模型 + 数据库连接
-├── security.py         # 密码哈希、JWT
+├── config.py           # 环境变量、服务商、每日配额
+├── database.py         # User / Device / UsageDaily + 数据库连接
+├── security.py         # 密码哈希、JWT、设备 token
+├── usage.py            # 每日配额检查
 ├── ratelimit.py         # 接口限流
 ├── main.py              # FastAPI 入口
 ├── providers/
@@ -137,8 +157,8 @@ app/
 │   ├── tts.py             # 语音合成服务商适配（DashScope、OpenAI）
 │   └── asr.py             # 整段录音识别服务商适配（DashScope、OpenAI）
 └── routers/
-    ├── auth.py            # 注册/登录/账号管理
-    ├── proxy.py            # 核心：对话/语音识别/语音合成代理，分发到各服务商
+    ├── auth.py            # 注册/登录、设备、用量
+    ├── proxy.py            # 核心：对话/语音识别/语音合成代理
     └── health.py
 ```
 

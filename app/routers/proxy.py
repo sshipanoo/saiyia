@@ -13,9 +13,10 @@ import json
 from pathlib import Path
 
 from app.config import get_settings
-from app.routers.auth import get_current_user, User
-from app.security import decode_token
-from sqlalchemy import select
+from app.routers.auth import get_current_user, resolve_bearer_user, User
+from app.database import get_db
+from app.usage import check_and_consume
+from sqlalchemy.ext.asyncio import AsyncSession
 from app.ratelimit import limiter
 from app.providers.chat import resolve_chat_endpoint
 from app.providers.tts import get_tts_provider, default_tts_voice
@@ -45,11 +46,14 @@ def _provider_http_error(exc: Exception) -> HTTPException:
 @limiter.limit("60/minute")
 async def proxy_chat_completions(
     request: Request,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """Proxies an LLM chat request to whichever provider CHAT_PROVIDER selects.
     DashScope, OpenAI, and most other major LLM providers all expose an
     OpenAI-compatible /chat/completions endpoint, so this stays generic."""
+    await check_and_consume(db, current_user.id, "chat", 1, settings)
+
     try:
         endpoint = resolve_chat_endpoint(settings)
     except ValueError as exc:
@@ -114,7 +118,8 @@ async def proxy_chat_completions(
 @limiter.limit("60/minute")
 async def proxy_tts(
     request: Request,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """One-shot speech synthesis via whichever provider TTS_PROVIDER selects,
     returns the audio bytes directly (audio/mpeg)."""
@@ -134,6 +139,8 @@ async def proxy_tts(
             status_code=413,
             detail=f"Text too long (max {settings.max_tts_chars} characters)",
         )
+
+    await check_and_consume(db, current_user.id, "tts_chars", len(text), settings)
 
     logger.info("TTS request: provider=%s voice=%s chars=%d", settings.tts_provider, voice, len(text))
     try:
@@ -155,7 +162,8 @@ async def proxy_tts(
 @limiter.limit("60/minute")
 async def proxy_tts_stream(
     request: Request,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """Streaming speech synthesis: returns raw PCM in chunks as it's
     synthesized, via whichever provider TTS_PROVIDER selects.
@@ -181,6 +189,8 @@ async def proxy_tts_stream(
             status_code=413,
             detail=f"Text too long (max {settings.max_tts_chars} characters)",
         )
+
+    await check_and_consume(db, current_user.id, "tts_chars", len(text), settings)
 
     logger.info("TTS(stream) request: provider=%s voice=%s chars=%d", settings.tts_provider, voice, len(text))
 
@@ -255,7 +265,8 @@ def _make_temp_audio_writer(written_paths: list[Path]):
 @limiter.limit("60/minute")
 async def proxy_asr(
     request: Request,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """Full-recording transcription via whichever provider ASR_PROVIDER
     selects (DashScope: async task + polling + speaker diarization; OpenAI
@@ -288,6 +299,9 @@ async def proxy_asr(
             status_code=413,
             detail=f"Audio too large (max {settings.max_asr_audio_bytes} bytes decoded)",
         )
+
+    await check_and_consume(db, current_user.id, "asr", 1, settings)
+    await check_and_consume(db, current_user.id, "asr_bytes", len(audio_bytes), settings)
 
     # Only providers that fetch the audio themselves (DashScope) will append
     # to this list via the callback; providers that take bytes directly
@@ -328,35 +342,19 @@ async def proxy_asr(
 # REALTIME_ASR_AUTH_HEADER at a different provider.
 
 async def _ws_authenticate(ws: WebSocket) -> User | None:
-    """Validates the JWT from the WebSocket handshake's Authorization header.
-    WebSocket connections can't use FastAPI's Depends, so this is extracted
-    manually. Native browser WebSocket can't set custom headers at handshake
-    time (unlike, say, iOS's Starscream library, which can), so web clients
-    have to pass the token via query string instead; other clients keep using
-    the header. Both paths are supported and don't interfere with each other.
-    """
+    """JWT or device token from Authorization header or ?token= query."""
     auth = ws.headers.get("authorization", "")
     token = auth[7:] if auth.startswith("Bearer ") else ws.query_params.get("token", "")
     if not token:
         return None
-    payload = decode_token(token)
-    if not payload or not payload.get("sub"):
-        return None
-    try:
-        uid = int(payload["sub"])
-    except (ValueError, TypeError):
-        return None
 
     from app.database import AsyncSessionLocal
     async with AsyncSessionLocal() as db:
-        result = await db.execute(select(User).where(User.id == uid))
-        user = result.scalar_one_or_none()
-        if not user or not user.is_active:
+        user = await resolve_bearer_user(token, db)
+        if not user:
             return None
-        if payload.get("tv", 0) != user.token_version:
-            return None
-        # Touch attributes while session is open so values are usable after close
-        _ = (user.id, user.email, user.is_active, user.token_version)
+        # Touch while session open
+        _ = (user.id, user.email, user.is_active)
         return user
 
 
@@ -378,6 +376,18 @@ async def asr_stream_relay(ws: WebSocket):
     user = await _ws_authenticate(ws)
     if not user:
         await ws.close(code=4001, reason="Unauthorized")
+        return
+
+    # Daily session quota for streaming ASR
+    from app.database import AsyncSessionLocal
+    try:
+        async with AsyncSessionLocal() as db:
+            await check_and_consume(db, user.id, "asr_stream", 1, settings)
+    except HTTPException as exc:
+        reason = "quota exceeded"
+        if isinstance(exc.detail, dict):
+            reason = str(exc.detail.get("error", reason))[:80]
+        await ws.close(code=4008, reason=reason)
         return
 
     if not _realtime_asr_auth_header() and not settings.realtime_asr_auth_header:

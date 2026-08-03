@@ -64,6 +64,18 @@ class Settings(BaseSettings):
     max_asr_audio_bytes: int = 15 * 1024 * 1024  # 15 MiB decoded audio
     max_chat_body_bytes: int = 1 * 1024 * 1024   # 1 MiB JSON body
 
+    # --- Daily per-user quotas (UTC day). Set QUOTA_ENABLED=false to disable. ---
+    # Limits are soft cost controls for self-hosted deploys, not a billing product.
+    # Use -1 for a specific counter to mean "unlimited" while keeping others on.
+    quota_enabled: bool = True
+    daily_chat_requests: int = 500
+    daily_tts_chars: int = 50_000
+    daily_asr_requests: int = 200
+    daily_asr_bytes: int = 100 * 1024 * 1024  # 100 MiB decoded audio / day
+    daily_asr_stream_sessions: int = 100
+    # Max active devices per user account
+    max_devices_per_user: int = 20
+
     @field_validator("database_url", mode="before")
     @classmethod
     def _ensure_asyncpg(cls, v: str) -> str:

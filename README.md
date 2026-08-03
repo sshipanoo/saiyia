@@ -10,7 +10,7 @@ It does one thing: give any client that can open a WebSocket or make an HTTP req
 
 ## Design choices
 
-Kept deliberately minimal — it only does "accounts + AI capability proxy": no payment/subscription system (the `User` model has no subscription fields at all, every account is equal, only rate-limited), no multi-device data sync, no admin panel. Whether to charge, how to charge, whether to persist conversation history — all of that is left for you to decide and implement on top.
+Kept deliberately minimal — it only does "accounts + AI capability proxy": no payment/subscription system (the `User` model has no subscription fields at all, every account is equal), no multi-device data sync, no admin panel. There **is** optional per-user **daily usage quota** (cost control for self-hosted deploys) and **device tokens** for hardware so devices never store email/password. Whether to charge money, how to charge, whether to persist conversation history — still left for you to implement on top.
 
 ## Provider support
 
@@ -27,7 +27,9 @@ Chat, speech-to-text, and text-to-speech each pick a provider **independently** 
 
 | Endpoint | Description |
 |---|---|
-| `POST /api/v1/auth/register` `/login` `/me` `/logout` `/change-password` `/delete-account` | Account system, JWT auth, `token_version` mechanism supports instant revocation of old tokens on logout |
+| `POST /api/v1/auth/register` `/login` `/me` `/logout` `/change-password` `/delete-account` | Account system, JWT auth, `token_version` revokes user JWTs on logout/password change |
+| `POST /api/v1/auth/devices` `GET /devices` `DELETE /devices/{id}` | **Device tokens** for hardware (`saiyia_d_…`). Create with user JWT; use on device as `Authorization: Bearer …` |
+| `GET /api/v1/auth/usage` | Today's usage vs daily quota (UTC). Over limit → HTTP 429 on proxy routes |
 | `POST /api/v1/chat/completions` | Proxies to whichever provider `CHAT_PROVIDER` selects (OpenAI-compatible format, streaming supported) |
 | `POST /api/v1/audio/tts` | One-shot speech synthesis, returns a complete MP3 |
 | `POST /api/v1/audio/tts/stream` | Streaming speech synthesis, emits raw PCM as it's generated (sample rate depends on the provider — carried in the response's `Content-Type`), low first-byte latency, good for play-as-you-receive |
@@ -46,9 +48,46 @@ curl http://localhost:8000/api/v1/health
 
 ### Auth
 
-Call `/api/v1/auth/register` or `/login` first to get a JWT, then send it as `Authorization: Bearer <token>` on every request.
+**User JWT (apps / provisioning):**
 
-If your WebSocket client can't set custom headers on the handshake (this is true of native browser WebSocket), you can pass the token as a query string instead: `wss://.../asr/stream?token=xxx` — the server accepts either.
+```bash
+# register or login → access_token (JWT)
+curl -s -X POST http://localhost:8000/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"you@example.com","password":"your-password1"}'
+```
+
+**Device token (recommended for ESP32 / hardware):** create once with a user JWT, flash the secret onto the device, never store the account password on the PCB.
+
+```bash
+# 1) create device (requires user JWT)
+curl -s -X POST http://localhost:8000/api/v1/auth/devices \
+  -H "Authorization: Bearer $USER_JWT" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"living-room-bot"}'
+# → { "token": "saiyia_d_…", "id": 1, ... }  # shown only once
+
+# 2) use on every AI call / WebSocket
+curl -s -X POST http://localhost:8000/api/v1/chat/completions \
+  -H "Authorization: Bearer $DEVICE_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"qwen-plus","messages":[{"role":"user","content":"hi"}]}'
+```
+
+- Logout / password change **revokes user JWTs only** — device tokens stay valid until `DELETE /api/v1/auth/devices/{id}`.
+- Device tokens **cannot** create more devices or change password (management endpoints require a user JWT).
+
+If your WebSocket client can't set custom headers on the handshake (native browser WebSocket), pass the token as a query string: `wss://.../asr/stream?token=xxx` — JWT or `saiyia_d_…` both work.
+
+### Daily usage quota
+
+Optional cost control (UTC day). Defaults are set in env; disable with `QUOTA_ENABLED=false`.
+
+```bash
+curl -s http://localhost:8000/api/v1/auth/usage -H "Authorization: Bearer $TOKEN"
+```
+
+When a limit is hit, proxy routes return **429** with `daily_quota_exceeded`.
 
 ### Real-time speech recognition protocol
 
@@ -127,17 +166,18 @@ All server-side strings (error messages, log lines, etc.) are in English by defa
 
 ```
 app/
-├── config.py           # Environment variable configuration, provider selection
-├── database.py         # User model + database connection
-├── security.py         # Password hashing, JWT
-├── ratelimit.py         # Rate limiting
+├── config.py           # Environment variable configuration, provider selection, quotas
+├── database.py         # User / Device / UsageDaily models + DB connection
+├── security.py         # Password hashing, JWT, device token helpers
+├── usage.py            # Daily per-user quota checks
+├── ratelimit.py         # Per-minute rate limiting
 ├── main.py              # FastAPI entrypoint
 ├── providers/
 │   ├── chat.py           # Chat endpoint resolver (OpenAI-compatible)
 │   ├── tts.py             # TTS provider adapters (DashScope, OpenAI)
 │   └── asr.py             # File-based ASR provider adapters (DashScope, OpenAI)
 └── routers/
-    ├── auth.py            # Register/login/account management
+    ├── auth.py            # Register/login, devices, usage
     ├── proxy.py            # Core: chat/ASR/TTS proxy, dispatches to providers
     └── health.py
 ```
