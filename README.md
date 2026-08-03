@@ -6,6 +6,8 @@ An open-source voice AI gateway server.
 
 It does one thing: give any client that can open a WebSocket or make an HTTP request (phone, web, ESP32-class hardware) a unified account system plus a proxy for AI chat / speech recognition / speech synthesis, without that client ever holding a third-party AI provider's key. A good fit for hardware projects — e.g. a companion robot with a microphone and speaker.
 
+**Links:** [saiyia.com](https://saiyia.com) · [X/Twitter @saiyiaHQ](https://x.com/saiyiaHQ) · build logs: voice UX, open server, indie / shipping globally
+
 ## Design choices
 
 Kept deliberately minimal — it only does "accounts + AI capability proxy": no payment/subscription system (the `User` model has no subscription fields at all, every account is equal, only rate-limited), no multi-device data sync, no admin panel. Whether to charge, how to charge, whether to persist conversation history — all of that is left for you to decide and implement on top.
@@ -143,3 +145,9 @@ app/
 ## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE) — free to use, modify, and distribute for any noncommercial purpose (personal projects, research, hobby hardware builds, etc.). Commercial use requires a separate license from the copyright holder.
+
+## Contact
+
+- Website: [https://saiyia.com](https://saiyia.com)
+- X (Twitter): [@saiyiaHQ](https://x.com/saiyiaHQ)
+- Commercial licensing / hardware partnership: reach out via the site or X

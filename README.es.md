@@ -2,6 +2,8 @@
 
 **[English](README.md) | [Español](README.es.md) | [中文](README.zh.md) | [日本語](README.ja.md)**
 
+**Enlaces:** [saiyia.com](https://saiyia.com) · [X/Twitter @saiyiaHQ](https://x.com/saiyiaHQ)
+
 Un servidor de pasarela (gateway) de IA de voz de código abierto.
 
 Hace una sola cosa: dar a cualquier cliente que pueda abrir un WebSocket o hacer una petición HTTP (teléfono, web, hardware tipo ESP32) un sistema de cuentas unificado más un proxy para chat de IA / reconocimiento de voz / síntesis de voz, sin que ese cliente tenga que guardar nunca la clave de un proveedor de IA externo. Encaja bien en proyectos de hardware — por ejemplo, un robot de compañía con micrófono y altavoz.
@@ -143,3 +145,9 @@ app/
 ## Licencia
 
 [PolyForm Noncommercial 1.0.0](LICENSE) — de código abierto, libre de usar, modificar y distribuir para cualquier fin no comercial (proyectos personales, investigación, hardware de aficionado, etc.). El uso comercial requiere una licencia separada del titular de los derechos.
+
+## Contacto
+
+- Sitio web: [https://saiyia.com](https://saiyia.com)
+- X (Twitter): [@saiyiaHQ](https://x.com/saiyiaHQ)
+- Licencia comercial / colaboración hardware: vía el sitio o X
