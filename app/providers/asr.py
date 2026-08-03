@@ -58,11 +58,11 @@ class DashScopeASR:
             )
             if submit.status_code != 200:
                 logger.warning("DashScope ASR submit failed: %s %s", submit.status_code, submit.text)
-                return ""
+                raise RuntimeError(f"DashScope ASR submit failed: {submit.status_code} {submit.text[:300]}")
 
             task_id = submit.json().get("output", {}).get("task_id")
             if not task_id:
-                return ""
+                raise RuntimeError("DashScope ASR submit returned no task_id")
 
             import asyncio
             for _ in range(30):
@@ -73,17 +73,18 @@ class DashScopeASR:
                 if status == "SUCCEEDED":
                     results = out.get("results") or []
                     if not results:
-                        return ""
+                        raise RuntimeError("DashScope ASR succeeded but returned no results")
                     trans_url = results[0].get("transcription_url")
                     if not trans_url:
-                        return ""
+                        raise RuntimeError("DashScope ASR missing transcription_url")
                     trans = await client.get(trans_url)
-                    return _extract_text_from_dashscope_transcription(trans.json())
+                    text = _extract_text_from_dashscope_transcription(trans.json())
+                    return text
                 if status in ("FAILED", "CANCELED"):
                     logger.warning("DashScope ASR task %s: %s", task_id, query.json())
-                    return ""
+                    raise RuntimeError(f"DashScope ASR task {status}: {query.text[:300]}")
             logger.warning("DashScope ASR task %s timed out", task_id)
-            return ""
+            raise TimeoutError(f"DashScope ASR task {task_id} timed out")
 
 
 def _extract_text_from_dashscope_transcription(payload: dict) -> str:
@@ -134,9 +135,10 @@ class OpenAIWhisperASR:
 
         files = {"file": (f"audio.{audio_format}", audio_bytes)}
         data = {"model": self.model}
-        # Whisper takes a single ISO-639-1 language code, not a list of hints;
-        # use the first hint if one was given and let it auto-detect otherwise
-        if language_hints:
+        # Whisper takes a single ISO-639-1 code. Only pin language when the
+        # caller gives exactly one hint; multiple hints (e.g. zh+en default)
+        # mean "auto-detect" so we don't force the wrong language.
+        if language_hints and len(language_hints) == 1:
             data["language"] = language_hints[0]
 
         async with httpx.AsyncClient(timeout=60.0) as client:
@@ -146,13 +148,18 @@ class OpenAIWhisperASR:
                 files=files,
                 data=data,
             )
-            resp.raise_for_status()
+            if resp.status_code >= 400:
+                raise RuntimeError(f"Whisper ASR failed: {resp.status_code} {resp.text[:300]}")
             return resp.json().get("text", "")
 
 
 def get_asr_provider(settings: Settings, public_url_factory: PublicUrlFactory) -> ASRProvider:
     if settings.asr_provider == "openai":
+        if not settings.openai_api_key:
+            raise ValueError("OPENAI_API_KEY is not set")
         return OpenAIWhisperASR(settings.openai_api_key, settings.openai_base_url, settings.openai_asr_model)
     if settings.asr_provider == "dashscope":
+        if not settings.alibaba_api_key:
+            raise ValueError("ALIBABA_API_KEY is not set")
         return DashScopeASR(settings.alibaba_api_key, settings.dashscope_base_url, public_url_factory)
     raise ValueError(f"Unknown asr_provider: {settings.asr_provider!r}")

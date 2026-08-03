@@ -9,6 +9,7 @@ import hmac
 import hashlib
 import time
 import logging
+import json
 from pathlib import Path
 
 from app.config import get_settings
@@ -17,7 +18,7 @@ from app.security import decode_token
 from sqlalchemy import select
 from app.ratelimit import limiter
 from app.providers.chat import resolve_chat_endpoint
-from app.providers.tts import get_tts_provider
+from app.providers.tts import get_tts_provider, default_tts_voice
 from app.providers.asr import get_asr_provider
 
 router = APIRouter()
@@ -32,6 +33,14 @@ TEMP_AUDIO_DIR = Path("/tmp/voice_asr_audio")
 TEMP_AUDIO_DIR.mkdir(parents=True, exist_ok=True)
 
 
+def _provider_http_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, ValueError):
+        return HTTPException(status_code=503, detail=str(exc))
+    if isinstance(exc, TimeoutError):
+        return HTTPException(status_code=504, detail=str(exc))
+    return HTTPException(status_code=502, detail=str(exc))
+
+
 @router.post("/chat/completions")
 @limiter.limit("60/minute")
 async def proxy_chat_completions(
@@ -41,24 +50,46 @@ async def proxy_chat_completions(
     """Proxies an LLM chat request to whichever provider CHAT_PROVIDER selects.
     DashScope, OpenAI, and most other major LLM providers all expose an
     OpenAI-compatible /chat/completions endpoint, so this stays generic."""
-    endpoint = resolve_chat_endpoint(settings)
+    try:
+        endpoint = resolve_chat_endpoint(settings)
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
     if not endpoint.api_key:
-        raise HTTPException(status_code=503, detail="Service not configured")
+        raise HTTPException(status_code=503, detail="Chat provider API key is not configured")
 
     body = await request.body()
+    if len(body) > settings.max_chat_body_bytes:
+        raise HTTPException(status_code=413, detail="Chat request body too large")
 
-    client = httpx.AsyncClient(timeout=60.0)
+    # If client omits model, inject a sensible default for OpenAI-compatible providers
+    try:
+        payload = json.loads(body) if body else {}
+        if isinstance(payload, dict) and not payload.get("model"):
+            if settings.chat_provider == "openai":
+                payload["model"] = settings.openai_chat_model
+            elif settings.chat_provider == "dashscope":
+                payload.setdefault("model", "qwen-plus")
+            body = json.dumps(payload).encode("utf-8")
+    except (json.JSONDecodeError, TypeError, UnicodeDecodeError):
+        # Pass through raw body; upstream will reject if invalid
+        pass
 
-    req = client.build_request(
-        "POST",
-        f"{endpoint.base_url}{endpoint.completions_path}",
-        headers={
-            "Authorization": f"Bearer {endpoint.api_key}",
-            "Content-Type": "application/json",
-        },
-        content=body,
-    )
-    response = await client.send(req, stream=True)
+    client = httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0))
+    try:
+        req = client.build_request(
+            "POST",
+            f"{endpoint.base_url}{endpoint.completions_path}",
+            headers={
+                "Authorization": f"Bearer {endpoint.api_key}",
+                "Content-Type": "application/json",
+            },
+            content=body,
+        )
+        response = await client.send(req, stream=True)
+    except httpx.RequestError as exc:
+        await client.aclose()
+        logger.warning("Chat upstream connect error: %s", exc)
+        raise HTTPException(status_code=502, detail=f"Chat upstream unreachable: {exc}")
 
     async def stream_and_close():
         try:
@@ -73,8 +104,9 @@ async def proxy_chat_completions(
         status_code=response.status_code,
         headers={
             k: v for k, v in response.headers.items()
-            if k.lower() not in ("transfer-encoding", "content-encoding", "content-length")
+            if k.lower() not in ("transfer-encoding", "content-encoding", "content-length", "connection")
         },
+        media_type=response.headers.get("content-type"),
     )
 
 
@@ -86,13 +118,22 @@ async def proxy_tts(
 ):
     """One-shot speech synthesis via whichever provider TTS_PROVIDER selects,
     returns the audio bytes directly (audio/mpeg)."""
-    provider = get_tts_provider(settings)
+    try:
+        provider = get_tts_provider(settings)
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
 
     body = await request.json()
     text = (body.get("input", {}) or {}).get("text", "")
-    voice = body.get("voice", "longxiaochun")
-    if not text:
+    voice = body.get("voice") or default_tts_voice(settings)
+    if not text or not str(text).strip():
         raise HTTPException(status_code=400, detail="Missing text")
+    text = str(text)
+    if len(text) > settings.max_tts_chars:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Text too long (max {settings.max_tts_chars} characters)",
+        )
 
     logger.info("TTS request: provider=%s voice=%s chars=%d", settings.tts_provider, voice, len(text))
     try:
@@ -101,7 +142,7 @@ async def proxy_tts(
         raise HTTPException(status_code=504, detail="TTS timeout")
     except Exception as exc:
         logger.warning("TTS error: %s", exc)
-        raise HTTPException(status_code=502, detail=f"TTS failed: {exc}")
+        raise _provider_http_error(exc)
 
     if not audio:
         raise HTTPException(status_code=502, detail="TTS returned empty audio")
@@ -124,13 +165,22 @@ async def proxy_tts_stream(
     Content-Type carries the provider's actual sample rate so the client
     doesn't have to hardcode it.
     """
-    provider = get_tts_provider(settings)
+    try:
+        provider = get_tts_provider(settings)
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
 
     body = await request.json()
     text = (body.get("input", {}) or {}).get("text", "")
-    voice = body.get("voice", "longxiaochun")
-    if not text:
+    voice = body.get("voice") or default_tts_voice(settings)
+    if not text or not str(text).strip():
         raise HTTPException(status_code=400, detail="Missing text")
+    text = str(text)
+    if len(text) > settings.max_tts_chars:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Text too long (max {settings.max_tts_chars} characters)",
+        )
 
     logger.info("TTS(stream) request: provider=%s voice=%s chars=%d", settings.tts_provider, voice, len(text))
 
@@ -168,7 +218,7 @@ async def serve_asr_audio(audio_id: str, exp: int = 0, sig: str = ""):
     served if that checks out. Filenames are random UUIDs and get deleted
     right after recognition completes.
     """
-    if "/" in audio_id or ".." in audio_id:
+    if "/" in audio_id or ".." in audio_id or len(audio_id) > 80:
         raise HTTPException(status_code=400, detail="Bad audio id")
     if exp <= 0 or not sig:
         raise HTTPException(status_code=403, detail="Missing signature")
@@ -220,31 +270,49 @@ async def proxy_asr(
     if not isinstance(language_hints, list) or not all(isinstance(x, str) for x in language_hints):
         raise HTTPException(status_code=400, detail="language_hints must be a list of strings")
 
-    _ALLOWED_AUDIO_FORMATS = {"m4a", "wav", "mp3", "pcm", "ogg", "flac", "aac"}
+    _ALLOWED_AUDIO_FORMATS = {"m4a", "wav", "mp3", "pcm", "ogg", "flac", "aac", "webm"}
     if audio_format not in _ALLOWED_AUDIO_FORMATS:
         raise HTTPException(status_code=400, detail=f"Unsupported format: {audio_format}")
     if not audio_base64:
         raise HTTPException(status_code=400, detail="Missing audio data")
 
     try:
-        audio_bytes = base64.b64decode(audio_base64)
+        audio_bytes = base64.b64decode(audio_base64, validate=False)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Invalid base64 audio: {exc}")
+
+    if len(audio_bytes) == 0:
+        raise HTTPException(status_code=400, detail="Empty audio data")
+    if len(audio_bytes) > settings.max_asr_audio_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Audio too large (max {settings.max_asr_audio_bytes} bytes decoded)",
+        )
 
     # Only providers that fetch the audio themselves (DashScope) will append
     # to this list via the callback; providers that take bytes directly
     # (OpenAI Whisper) leave it empty and there's nothing to clean up.
     written_paths: list[Path] = []
-    provider = get_asr_provider(settings, _make_temp_audio_writer(written_paths))
-    logger.info("ASR submit: provider=%s format=%s diarization=%s", settings.asr_provider, audio_format, enable_diarization)
+    try:
+        provider = get_asr_provider(settings, _make_temp_audio_writer(written_paths))
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+    logger.info(
+        "ASR submit: provider=%s format=%s diarization=%s bytes=%d",
+        settings.asr_provider, audio_format, enable_diarization, len(audio_bytes),
+    )
 
     try:
         text = await provider.transcribe(audio_bytes, audio_format, language_hints, enable_diarization)
         logger.info("ASR done: chars=%d", len(text))
         return {"text": text}
+    except TimeoutError as exc:
+        logger.warning("ASR timeout: %s", exc)
+        raise HTTPException(status_code=504, detail=str(exc))
     except Exception as exc:
         logger.warning("ASR error: %s", exc)
-        return {"text": "", "error": str(exc)}
+        raise HTTPException(status_code=502, detail=f"ASR failed: {exc}")
     finally:
         for p in written_paths:
             p.unlink(missing_ok=True)
@@ -287,28 +355,44 @@ async def _ws_authenticate(ws: WebSocket) -> User | None:
             return None
         if payload.get("tv", 0) != user.token_version:
             return None
+        # Touch attributes while session is open so values are usable after close
+        _ = (user.id, user.email, user.is_active, user.token_version)
         return user
 
 
 def _realtime_asr_auth_header() -> str:
     if settings.realtime_asr_auth_header:
         return settings.realtime_asr_auth_header
+    if not settings.alibaba_api_key:
+        return ""
     return f"Bearer {settings.alibaba_api_key}"
 
 
 @router.websocket("/asr/stream")
 async def asr_stream_relay(ws: WebSocket):
     """Real-time ASR WebSocket transparent relay: client <-> this server <-> upstream provider."""
+    # Accept first so close/reason frames are reliable across ASGI servers,
+    # then authenticate and drop unauthorized clients immediately.
+    await ws.accept()
+
     user = await _ws_authenticate(ws)
     if not user:
         await ws.close(code=4001, reason="Unauthorized")
         return
 
-    await ws.accept()
+    if not _realtime_asr_auth_header() and not settings.realtime_asr_auth_header:
+        # Still allow if REALTIME_ASR_AUTH_HEADER was explicitly set empty for a
+        # local mock; otherwise refuse when no key is available for DashScope default.
+        if settings.realtime_asr_ws_url.startswith("wss://dashscope") and not settings.alibaba_api_key:
+            logger.warning("ASR stream: no ALIBABA_API_KEY / REALTIME_ASR_AUTH_HEADER configured")
+            await ws.close(code=1013, reason="ASR upstream not configured")
+            return
+
     logger.info("ASR stream: user=%d connected", user.id)
 
     headers = {"Authorization": _realtime_asr_auth_header()}
     upstream = None
+    tasks: list[asyncio.Task] = []
     try:
         try:
             upstream = await websockets.connect(
@@ -325,9 +409,9 @@ async def asr_stream_relay(ws: WebSocket):
                 while True:
                     data = await ws.receive()
                     if data["type"] == "websocket.receive":
-                        if "text" in data and data["text"]:
+                        if "text" in data and data["text"] is not None:
                             await upstream.send(data["text"])
-                        elif "bytes" in data and data["bytes"]:
+                        elif "bytes" in data and data["bytes"] is not None:
                             await upstream.send(data["bytes"])
                     elif data["type"] == "websocket.disconnect":
                         break
@@ -345,19 +429,32 @@ async def asr_stream_relay(ws: WebSocket):
             except (WebSocketDisconnect, Exception):
                 pass
 
-        done, pending = await asyncio.wait(
-            [asyncio.create_task(client_to_upstream()),
-             asyncio.create_task(upstream_to_client())],
-            return_when=asyncio.FIRST_COMPLETED,
-        )
+        tasks = [
+            asyncio.create_task(client_to_upstream()),
+            asyncio.create_task(upstream_to_client()),
+        ]
+        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         for t in pending:
             t.cancel()
+        # Drain cancellations
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
 
     except Exception as exc:
         logger.warning("ASR stream error: user=%d %s", user.id, exc)
+        try:
+            await ws.close(code=1011, reason="Upstream error")
+        except Exception:
+            pass
     finally:
-        if upstream:
-            await upstream.close()
+        for t in tasks:
+            if not t.done():
+                t.cancel()
+        if upstream is not None:
+            try:
+                await upstream.close()
+            except Exception:
+                pass
         try:
             await ws.close()
         except Exception:

@@ -140,9 +140,20 @@ class OpenAITTS:
                     yield chunk
 
 
+def default_tts_voice(settings: Settings) -> str:
+    """Provider-appropriate default voice (DashScope CosyVoice vs OpenAI)."""
+    if settings.tts_provider == "openai":
+        return "alloy"
+    return "longxiaochun"
+
+
 def get_tts_provider(settings: Settings) -> TTSProvider:
     if settings.tts_provider == "openai":
+        if not settings.openai_api_key:
+            raise ValueError("OPENAI_API_KEY is not set")
         return OpenAITTS(settings.openai_api_key, settings.openai_base_url, settings.openai_tts_model)
     if settings.tts_provider == "dashscope":
+        if not settings.alibaba_api_key:
+            raise ValueError("ALIBABA_API_KEY is not set")
         return DashScopeTTS(settings.alibaba_api_key)
     raise ValueError(f"Unknown tts_provider: {settings.tts_provider!r}")

@@ -166,18 +166,22 @@ class ChangePasswordRequest(BaseModel):
         return v
 
 
-@router.post("/change-password")
+@router.post("/change-password", response_model=TokenResponse)
 async def change_password(
     req: ChangePasswordRequest,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    """Change password and bump token_version (revokes all old JWTs).
+    Returns a fresh access token so the client is not forced to re-login."""
     if not current_user.hashed_password or not verify_password(req.old_password, current_user.hashed_password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Old password is incorrect")
     current_user.hashed_password = get_password_hash(req.new_password)
     current_user.token_version += 1
     await db.commit()
-    return {"status": "password changed"}
+    await db.refresh(current_user)
+    token = create_access_token({"sub": str(current_user.id), "tv": current_user.token_version})
+    return TokenResponse(access_token=token, user=user_payload(current_user))
 
 
 class DeleteAccountRequest(BaseModel):

@@ -29,12 +29,16 @@ class ChatEndpoint:
 
 def resolve_chat_endpoint(settings: Settings) -> ChatEndpoint:
     if settings.chat_provider == "openai":
+        if not settings.openai_api_key:
+            raise ValueError("OPENAI_API_KEY is not set")
         return ChatEndpoint(
             base_url=settings.openai_base_url.rstrip("/"),
             api_key=settings.openai_api_key,
             completions_path="/chat/completions",
         )
     if settings.chat_provider == "dashscope":
+        if not settings.alibaba_api_key:
+            raise ValueError("ALIBABA_API_KEY is not set")
         return ChatEndpoint(
             base_url=settings.dashscope_base_url.rstrip("/"),
             api_key=settings.alibaba_api_key,

@@ -1,6 +1,7 @@
 import logging
 from pydantic_settings import BaseSettings
 from functools import lru_cache
+from pydantic import field_validator
 
 _log = logging.getLogger("saiyia.config")
 
@@ -8,8 +9,8 @@ _INSECURE_SECRET = "change-me-in-production"
 
 
 class Settings(BaseSettings):
-    # Database
-    database_url: str = "postgresql://voice:voice@localhost:5432/voice"
+    # Database (async SQLAlchemy requires the +asyncpg driver suffix)
+    database_url: str = "postgresql+asyncpg://voice:voice@localhost:5432/voice"
 
     # JWT
     secret_key: str = _INSECURE_SECRET
@@ -19,7 +20,7 @@ class Settings(BaseSettings):
     # Each capability (chat / TTS / file-based ASR) can independently pick a
     # provider — you don't have to use the same vendor for all three. See
     # app/providers/ and the README for how to add a new provider.
-    chat_provider: str = "dashscope"   # dashscope | openai | <custom, see README>
+    chat_provider: str = "dashscope"   # dashscope | openai
     tts_provider: str = "dashscope"    # dashscope | openai
     asr_provider: str = "dashscope"    # dashscope | openai
 
@@ -53,6 +54,29 @@ class Settings(BaseSettings):
 
     # Rate limiting
     rate_limit_per_minute: int = 60
+
+    # CORS: comma-separated origins, or "*" for any (dev default).
+    # Example production: "https://saiyia.com,https://app.saiyia.com"
+    cors_origins: str = "*"
+
+    # Request / payload guards (DoS and accidental huge uploads)
+    max_tts_chars: int = 2000
+    max_asr_audio_bytes: int = 15 * 1024 * 1024  # 15 MiB decoded audio
+    max_chat_body_bytes: int = 1 * 1024 * 1024   # 1 MiB JSON body
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _ensure_asyncpg(cls, v: str) -> str:
+        """Accept postgresql:// from older .env files and rewrite to asyncpg."""
+        if not v:
+            return v
+        if v.startswith("postgresql+asyncpg://"):
+            return v
+        if v.startswith("postgres://"):
+            return "postgresql+asyncpg://" + v[len("postgres://"):]
+        if v.startswith("postgresql://"):
+            return "postgresql+asyncpg://" + v[len("postgresql://"):]
+        return v
 
     class Config:
         env_file = ".env"
