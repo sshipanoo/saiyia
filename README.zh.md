@@ -168,6 +168,8 @@ app/
 
 ## 联系
 
+- 维护者：**Ma K. Pray**（[@sshipanoo](https://github.com/sshipanoo)）· `mmakpray@gmail.com`
 - 网站：[https://saiyia.com](https://saiyia.com)
 - X (Twitter)：[@saiyiaHQ](https://x.com/saiyiaHQ)
+- 身份声明：[Issue #1](https://github.com/sshipanoo/saiyia/issues/1)
 - 商业授权 / 硬件合作：通过官网或 X 联系

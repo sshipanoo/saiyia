@@ -188,6 +188,8 @@ app/
 
 ## Contact
 
+- Maintainer: **Ma K. Pray** ([@sshipanoo](https://github.com/sshipanoo)) · `mmakpray@gmail.com`
 - Website: [https://saiyia.com](https://saiyia.com)
 - X (Twitter): [@saiyiaHQ](https://x.com/saiyiaHQ)
+- Identity attestation: [Issue #1](https://github.com/sshipanoo/saiyia/issues/1)
 - Commercial licensing / hardware partnership: reach out via the site or X
