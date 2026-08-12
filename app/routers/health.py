@@ -34,7 +34,7 @@ async def health_check():
     body = {
         "status": status,
         "service": "saiyia",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "database": "ok" if db_ok else "error",
         "providers": providers,
         "keys": keys,

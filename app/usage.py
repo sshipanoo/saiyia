@@ -11,7 +11,7 @@ from datetime import date, datetime, timezone
 from typing import Literal
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +19,15 @@ from app.config import Settings, get_settings
 from app.database import UsageDaily
 
 QuotaKind = Literal["chat", "tts_chars", "asr", "asr_bytes", "asr_stream"]
+
+# kind -> (column attr name on UsageDaily, settings attr name, API field name)
+_QUOTA_MAP: dict[QuotaKind, tuple[str, str, str]] = {
+    "chat": ("chat_requests", "daily_chat_requests", "chat_requests"),
+    "tts_chars": ("tts_chars", "daily_tts_chars", "tts_chars"),
+    "asr": ("asr_requests", "daily_asr_requests", "asr_requests"),
+    "asr_bytes": ("asr_bytes", "daily_asr_bytes", "asr_bytes"),
+    "asr_stream": ("asr_stream_sessions", "daily_asr_stream_sessions", "asr_stream_sessions"),
+}
 
 
 def _utc_today() -> date:
@@ -86,31 +95,49 @@ async def check_and_consume(
     kind: QuotaKind,
     amount: int = 1,
     settings: Settings | None = None,
-) -> UsageDaily:
+) -> UsageDaily | None:
     """Atomically ensure the user is under quota, then increment the counter.
+
+    Uses a single SQL UPDATE with a WHERE ceiling so concurrent requests cannot
+    both pass a read-check and overshoot the daily limit (TOCTOU).
 
     Raises HTTP 429 if the daily limit would be exceeded.
     """
     settings = settings or get_settings()
     if not settings.quota_enabled:
-        return None  # type: ignore[return-value]
+        return None
 
     if amount < 0:
         amount = 0
 
     day = _utc_today()
-    row = await get_or_create_usage(db, user_id, day)
+    # Ensure the row exists before the atomic update
+    await get_or_create_usage(db, user_id, day)
 
-    limits = {
-        "chat": (row.chat_requests, settings.daily_chat_requests, "chat_requests"),
-        "tts_chars": (row.tts_chars, settings.daily_tts_chars, "tts_chars"),
-        "asr": (row.asr_requests, settings.daily_asr_requests, "asr_requests"),
-        "asr_bytes": (row.asr_bytes, settings.daily_asr_bytes, "asr_bytes"),
-        "asr_stream": (row.asr_stream_sessions, settings.daily_asr_stream_sessions, "asr_stream_sessions"),
-    }
-    used, limit, field = limits[kind]
+    col_name, limit_attr, field = _QUOTA_MAP[kind]
+    col = getattr(UsageDaily, col_name)
+    limit = int(getattr(settings, limit_attr))
+
+    where = [
+        UsageDaily.user_id == user_id,
+        UsageDaily.day == day,
+    ]
     # limit < 0 means unlimited for that counter
-    if limit >= 0 and used + amount > limit:
+    if limit >= 0:
+        where.append(col + amount <= limit)
+
+    stmt = (
+        update(UsageDaily)
+        .where(*where)
+        .values({col_name: col + amount, "updated_at": datetime.utcnow()})
+        .returning(UsageDaily.id)
+    )
+    result = await db.execute(stmt)
+    updated_id = result.scalar_one_or_none()
+    if updated_id is None:
+        # Either race lost the row (unlikely) or ceiling hit — re-read for used
+        row = await get_or_create_usage(db, user_id, day)
+        used = int(getattr(row, col_name) or 0)
         raise HTTPException(
             status_code=429,
             detail={
@@ -122,18 +149,8 @@ async def check_and_consume(
             },
         )
 
-    if kind == "chat":
-        row.chat_requests += amount
-    elif kind == "tts_chars":
-        row.tts_chars += amount
-    elif kind == "asr":
-        row.asr_requests += amount
-    elif kind == "asr_bytes":
-        row.asr_bytes += amount
-    elif kind == "asr_stream":
-        row.asr_stream_sessions += amount
-
-    row.updated_at = datetime.utcnow()
     await db.commit()
-    await db.refresh(row)
-    return row
+    result = await db.execute(
+        select(UsageDaily).where(UsageDaily.user_id == user_id, UsageDaily.day == day)
+    )
+    return result.scalar_one()

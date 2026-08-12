@@ -28,7 +28,7 @@ Chat, speech-to-text, and text-to-speech each pick a provider **independently** 
 | Endpoint | Description |
 |---|---|
 | `POST /api/v1/auth/register` `/login` `/me` `/logout` `/change-password` `/delete-account` | Account system, JWT auth, `token_version` revokes user JWTs on logout/password change |
-| `POST /api/v1/auth/devices` `GET /devices` `DELETE /devices/{id}` | **Device tokens** for hardware (`saiyia_d_…`). Create with user JWT; use on device as `Authorization: Bearer …` |
+| `POST /api/v1/auth/devices` `GET /devices` `PATCH /devices/{id}` `DELETE /devices/{id}` | **Device tokens** for hardware (`saiyia_d_…`). Create with user JWT; use on device as `Authorization: Bearer …` |
 | `GET /api/v1/auth/usage` | Today's usage vs daily quota (UTC). Over limit → HTTP 429 on proxy routes |
 | `POST /api/v1/chat/completions` | Proxies to whichever provider `CHAT_PROVIDER` selects (OpenAI-compatible format, streaming supported) |
 | `POST /api/v1/audio/tts` | One-shot speech synthesis, returns a complete MP3 |

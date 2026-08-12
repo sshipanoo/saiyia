@@ -3,7 +3,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from pydantic import BaseModel, EmailStr, field_validator
-from datetime import datetime
+from datetime import datetime, timedelta
 import re
 
 from app.database import get_db, User, Device
@@ -94,6 +94,11 @@ async def _user_from_jwt(token: str, db: AsyncSession) -> User | None:
     return user
 
 
+# Hardware may poll chat/TTS/ASR many times per minute — only touch last_used_at
+# at most once per window so auth does not write the devices table every request.
+_DEVICE_LAST_USED_MIN_INTERVAL = timedelta(minutes=5)
+
+
 async def _user_from_device_token(token: str, db: AsyncSession) -> User | None:
     th = hash_device_token(token)
     result = await db.execute(
@@ -108,8 +113,10 @@ async def _user_from_device_token(token: str, db: AsyncSession) -> User | None:
     if not user or not user.is_active:
         return None
 
-    device.last_used_at = datetime.utcnow()
-    await db.commit()
+    now = datetime.utcnow()
+    if device.last_used_at is None or (now - device.last_used_at) >= _DEVICE_LAST_USED_MIN_INTERVAL:
+        device.last_used_at = now
+        await db.commit()
     return user
 
 
@@ -392,6 +399,46 @@ async def revoke_device(
     device.is_active = False
     await db.commit()
     return {"status": "revoked", "id": device_id}
+
+
+class RenameDeviceRequest(BaseModel):
+    name: str
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = (v or "").strip()[:100]
+        v = re.sub(r"[<>&\"']", "", v)
+        if not v:
+            raise ValueError("Device name must not be empty")
+        return v
+
+
+@router.patch("/devices/{device_id}", response_model=DeviceResponse)
+async def rename_device(
+    device_id: int,
+    req: RenameDeviceRequest,
+    current_user: User = Depends(get_current_user_jwt_only),
+    db: AsyncSession = Depends(get_db),
+):
+    """Rename a device without rotating its token. Requires user JWT."""
+    result = await db.execute(
+        select(Device).where(Device.id == device_id, Device.user_id == current_user.id)
+    )
+    device = result.scalar_one_or_none()
+    if not device:
+        raise HTTPException(status_code=404, detail="Device not found")
+    device.name = req.name
+    await db.commit()
+    await db.refresh(device)
+    return DeviceResponse(
+        id=device.id,
+        name=device.name,
+        token_hint=device.token_hint,
+        is_active=device.is_active,
+        last_used_at=device.last_used_at,
+        created_at=device.created_at,
+    )
 
 
 # --- Usage / quotas ----------------------------------------------------------

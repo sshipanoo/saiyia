@@ -28,7 +28,7 @@
 | 接口 | 说明 |
 |---|---|
 | `POST /api/v1/auth/register` `/login` `/me` `/logout` `/change-password` `/delete-account` | 账号体系，JWT 鉴权；登出/改密吊销用户 JWT |
-| `POST /api/v1/auth/devices` `GET /devices` `DELETE /devices/{id}` | **设备 token**（`saiyia_d_…`）。用用户 JWT 创建；硬件上 `Authorization: Bearer …` 调用 AI |
+| `POST /api/v1/auth/devices` `GET /devices` `PATCH /devices/{id}` `DELETE /devices/{id}` | **设备 token**（`saiyia_d_…`）。用用户 JWT 创建/改名/吊销；硬件上 `Authorization: Bearer …` 调用 AI |
 | `GET /api/v1/auth/usage` | 当日用量 vs 每日配额（UTC）。超限时代理接口返回 429 |
 | `POST /api/v1/chat/completions` | 代理到 `CHAT_PROVIDER` 选定的服务商（OpenAI 兼容格式，支持流式） |
 | `POST /api/v1/audio/tts` | 一次性语音合成，返回完整 MP3 |

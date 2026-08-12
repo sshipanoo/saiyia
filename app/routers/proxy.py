@@ -52,8 +52,8 @@ async def proxy_chat_completions(
     """Proxies an LLM chat request to whichever provider CHAT_PROVIDER selects.
     DashScope, OpenAI, and most other major LLM providers all expose an
     OpenAI-compatible /chat/completions endpoint, so this stays generic."""
-    await check_and_consume(db, current_user.id, "chat", 1, settings)
-
+    # Validate request + provider config *before* consuming daily quota so a
+    # 413/503 does not burn a chat request against the user's limit.
     try:
         endpoint = resolve_chat_endpoint(settings)
     except ValueError as exc:
@@ -77,6 +77,8 @@ async def proxy_chat_completions(
     except (json.JSONDecodeError, TypeError, UnicodeDecodeError):
         # Pass through raw body; upstream will reject if invalid
         pass
+
+    await check_and_consume(db, current_user.id, "chat", 1, settings)
 
     client = httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0))
     try:
