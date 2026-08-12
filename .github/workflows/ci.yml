@@ -22,4 +22,5 @@ jobs:
           SECRET_KEY: ci-secret-key-at-least-32-characters-long
           DEBUG: "true"
           QUOTA_ENABLED: "false"
+          PYTHONPATH: .
         run: pytest -q
