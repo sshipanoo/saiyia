@@ -2,11 +2,27 @@
 
 **[English](README.md) | [Español](README.es.md) | [中文](README.zh.md) | [日本語](README.ja.md)**
 
-An open-source voice AI gateway server.
+Open-source **voice AI gateway** for hardware and apps: accounts + chat / ASR / TTS proxy so devices never hold third-party API keys. Built for companion robots, ESP32-class boards, mobile, and web clients.
 
-It does one thing: give any client that can open a WebSocket or make an HTTP request (phone, web, ESP32-class hardware) a unified account system plus a proxy for AI chat / speech recognition / speech synthesis, without that client ever holding a third-party AI provider's key. A good fit for hardware projects — e.g. a companion robot with a microphone and speaker.
+**Links:** [saiyia.com](https://saiyia.com) · [X @saiyiaHQ](https://x.com/saiyiaHQ) · [Commercial licensing](COMMERCIAL.md)
 
-**Links:** [saiyia.com](https://saiyia.com) · [X/Twitter @saiyiaHQ](https://x.com/saiyiaHQ) · build logs: voice UX, open server, indie / shipping globally
+| | |
+|--|--|
+| **Noncommercial** (personal, research, hobby) | Free — [PolyForm Noncommercial 1.0.0](LICENSE) |
+| **Commercial** (product, company, OEM) | Requires a license — see **[COMMERCIAL.md](COMMERCIAL.md)** |
+
+### 20-minute path
+
+```bash
+cp .env.example .env
+# Set SECRET_KEY (32+ hex), DB_PASSWORD, DATABASE_URL (same password), ALIBABA_API_KEY or OPENAI_API_KEY
+docker compose up -d --build
+curl -s http://127.0.0.1:8000/api/v1/health
+chmod +x examples/e2e_smoke.sh && ./examples/e2e_smoke.sh
+```
+
+- Full curl flow: [examples/curl_hardware_flow.md](examples/curl_hardware_flow.md)
+- ESP32 sketch: [examples/esp32/](examples/esp32/)
 
 ## Design choices
 
@@ -39,12 +55,15 @@ Chat, speech-to-text, and text-to-speech each pick a provider **independently** 
 ## Quick start
 
 ```bash
-cp .env.example .env   # fill in SECRET_KEY, ALIBABA_API_KEY (or OPENAI_API_KEY), DB_PASSWORD
+cp .env.example .env   # SECRET_KEY, DB_PASSWORD + matching DATABASE_URL, provider API key
 docker compose up -d --build
 curl http://localhost:8000/api/v1/health
+./examples/e2e_smoke.sh
 ```
 
 ## Hardware integration guide (e.g. ESP32)
+
+Prefer the packaged paths: **[examples/curl_hardware_flow.md](examples/curl_hardware_flow.md)** and **[examples/esp32/](examples/esp32/)**. Summary below.
 
 ### Auth
 
@@ -184,12 +203,11 @@ app/
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE) — free to use, modify, and distribute for any noncommercial purpose (personal projects, research, hobby hardware builds, etc.). Commercial use requires a separate license from the copyright holder.
+[PolyForm Noncommercial 1.0.0](LICENSE) — free for noncommercial use. **Commercial use requires a separate license** — see **[COMMERCIAL.md](COMMERCIAL.md)**.
 
 ## Contact
 
 - Maintainer: **Ma K. Pray** ([@sshipanoo](https://github.com/sshipanoo)) · `mmakpray@gmail.com`
 - Website: [https://saiyia.com](https://saiyia.com)
-- X (Twitter): [@saiyiaHQ](https://x.com/saiyiaHQ)
-- Identity attestation: [Issue #1](https://github.com/sshipanoo/saiyia/issues/1)
-- Commercial licensing / hardware partnership: reach out via the site or X
+- X: [@saiyiaHQ](https://x.com/saiyiaHQ)
+- Commercial / OEM: [COMMERCIAL.md](COMMERCIAL.md)

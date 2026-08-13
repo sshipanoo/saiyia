@@ -2,11 +2,27 @@
 
 **[English](README.md) | [Español](README.es.md) | [中文](README.zh.md) | [日本語](README.ja.md)**
 
-一个开源的语音 AI 网关服务端。
+开源 **语音 AI 网关**：账号 + 对话 / 语音识别 / 语音合成代理，设备端不必持有第三方 API Key。面向陪伴机器人、ESP32 类硬件、手机与网页客户端。
 
-它只做一件事：给任何能开 WebSocket / 发 HTTP 请求的客户端（手机、网页、ESP32 等硬件）提供统一的账号体系 + AI 对话/语音识别/语音合成代理，不用自己直接持有第三方 AI 服务的密钥。适合拿来接硬件项目——比如一个带麦克风和喇叭的语音陪伴机器人。
+**链接：** [saiyia.com](https://saiyia.com) · [X @saiyiaHQ](https://x.com/saiyiaHQ) · [商用授权说明](COMMERCIAL.md)
 
-**链接：** [saiyia.com](https://saiyia.com) · [X/Twitter @saiyiaHQ](https://x.com/saiyiaHQ) · 公开建造：语音 UX、开源 server、独立开发 / 出海
+| | |
+|--|--|
+| **非商业**（个人、研究、业余硬件） | 免费 — [PolyForm Noncommercial 1.0.0](LICENSE) |
+| **商业**（产品、公司、OEM） | 需授权 — 见 **[COMMERCIAL.md](COMMERCIAL.md)** |
+
+### 20 分钟跑通
+
+```bash
+cp .env.example .env
+# 填写 SECRET_KEY（≥32）、DB_PASSWORD、与之匹配的 DATABASE_URL、ALIBABA_API_KEY 或 OPENAI_API_KEY
+docker compose up -d --build
+curl -s http://127.0.0.1:8000/api/v1/health
+chmod +x examples/e2e_smoke.sh && ./examples/e2e_smoke.sh
+```
+
+- curl 全流程：[examples/curl_hardware_flow.md](examples/curl_hardware_flow.md)
+- ESP32 示例：[examples/esp32/](examples/esp32/)
 
 ## 设计取舍
 
@@ -39,12 +55,15 @@
 ## 快速开始
 
 ```bash
-cp .env.example .env   # 填 SECRET_KEY、ALIBABA_API_KEY（或 OPENAI_API_KEY）、DB_PASSWORD
+cp .env.example .env   # SECRET_KEY、DB_PASSWORD + 同密码的 DATABASE_URL、服务商 Key
 docker compose up -d --build
 curl http://localhost:8000/api/v1/health
+./examples/e2e_smoke.sh
 ```
 
 ## 硬件接入（比如 ESP32）指南
+
+推荐直接看 **[examples/curl_hardware_flow.md](examples/curl_hardware_flow.md)** 与 **[examples/esp32/](examples/esp32/)**。下文为摘要。
 
 ### 鉴权
 
@@ -164,12 +183,11 @@ app/
 
 ## 许可协议
 
-[PolyForm Noncommercial 1.0.0](LICENSE) —— 开源、可自由使用/修改/分发，但仅限非商业用途（个人项目、研究、业余硬件开发等）。商业使用需要联系版权方另行获取授权。
+[PolyForm Noncommercial 1.0.0](LICENSE) —— 非商业免费。**商业使用需单独授权**，见 **[COMMERCIAL.md](COMMERCIAL.md)**。
 
 ## 联系
 
 - 维护者：**Ma K. Pray**（[@sshipanoo](https://github.com/sshipanoo)）· `mmakpray@gmail.com`
 - 网站：[https://saiyia.com](https://saiyia.com)
-- X (Twitter)：[@saiyiaHQ](https://x.com/saiyiaHQ)
-- 身份声明：[Issue #1](https://github.com/sshipanoo/saiyia/issues/1)
-- 商业授权 / 硬件合作：通过官网或 X 联系
+- X：[@saiyiaHQ](https://x.com/saiyiaHQ)
+- 商用 / OEM：[COMMERCIAL.md](COMMERCIAL.md)
