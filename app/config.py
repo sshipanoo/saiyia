@@ -73,6 +73,17 @@ class Settings(BaseSettings):
     daily_asr_requests: int = 200
     daily_asr_bytes: int = 100 * 1024 * 1024  # 100 MiB decoded audio / day
     daily_asr_stream_sessions: int = 100
+    # --- Voice session pipeline (WS /api/v1/voice/session) ------------------
+    # One connection does ASR -> chat -> TTS per turn. These bound cost and
+    # memory per connection.
+    voice_session_max_seconds: int = 600        # hard cap on one connection
+    voice_history_turns: int = 10               # user+assistant pairs kept in context
+    voice_max_system_prompt_chars: int = 4000
+    voice_default_system_prompt: str = (
+        "You are a friendly voice assistant. Reply in the user's language, "
+        "in short spoken sentences, without markdown, lists or emoji."
+    )
+
     # Max active devices per user account
     max_devices_per_user: int = 20
 

@@ -33,6 +33,7 @@ Chat, reconocimiento de voz y síntesis de voz eligen proveedor **de forma indep
 | `POST /api/v1/audio/tts/stream` | Síntesis de voz en streaming, emite PCM crudo a medida que se genera (la frecuencia de muestreo depende del proveedor — viene indicada en el `Content-Type` de la respuesta), baja latencia del primer byte, ideal para reproducir mientras se recibe |
 | `POST /api/v1/asr` | Transcripción de grabación completa |
 | `WS /api/v1/asr/stream` | Retransmisión de reconocimiento de voz en tiempo real, el texto llega mientras hablas |
+| `WS /api/v1/voice/session` | **Conversación de voz completa en una sola conexión**: PCM del micrófono → ASR → chat en streaming → TTS frase a frase → PCM, con contexto multi-turno e interrupción. [Guía de integración](docs/voice-session.md) |
 
 ## Inicio rápido
 

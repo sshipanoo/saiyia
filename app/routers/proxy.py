@@ -18,7 +18,7 @@ from app.database import get_db
 from app.usage import check_and_consume
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.ratelimit import limiter
-from app.providers.chat import resolve_chat_endpoint
+from app.providers.chat import resolve_chat_endpoint, default_chat_model
 from app.providers.tts import get_tts_provider, default_tts_voice
 from app.providers.asr import get_asr_provider
 
@@ -69,10 +69,7 @@ async def proxy_chat_completions(
     try:
         payload = json.loads(body) if body else {}
         if isinstance(payload, dict) and not payload.get("model"):
-            if settings.chat_provider == "openai":
-                payload["model"] = settings.openai_chat_model
-            elif settings.chat_provider == "dashscope":
-                payload.setdefault("model", "qwen-plus")
+            payload["model"] = default_chat_model(settings)
             body = json.dumps(payload).encode("utf-8")
     except (json.JSONDecodeError, TypeError, UnicodeDecodeError):
         # Pass through raw body; upstream will reject if invalid

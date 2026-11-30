@@ -27,6 +27,13 @@ class ChatEndpoint:
     completions_path: str
 
 
+def default_chat_model(settings: Settings) -> str:
+    """Model used when the caller doesn't name one."""
+    if settings.chat_provider == "openai":
+        return settings.openai_chat_model
+    return "qwen-plus"
+
+
 def resolve_chat_endpoint(settings: Settings) -> ChatEndpoint:
     if settings.chat_provider == "openai":
         if not settings.openai_api_key:

@@ -31,8 +31,8 @@ See [saiyia_chat_demo.ino](./saiyia_chat_demo.ino):
 
 Next steps for a real product (left to you):
 
-- Local wake word (e.g. ESP-SR) → open `WS /api/v1/asr/stream?token=…`  
-- Stream TTS PCM to I2S (`POST /audio/tts/stream`)  
+- Local wake word (e.g. ESP-SR) → open `WS /api/v1/voice/session?token=…` — one connection does ASR → chat → TTS with barge-in; see [docs/voice-session.md](../../docs/voice-session.md)  
+- Or drive the steps yourself: `WS /api/v1/asr/stream` + `POST /audio/tts/stream` to I2S  
 - TLS cert validation for production HTTPS  
 
 ## Verify without a board

@@ -11,6 +11,17 @@ Open-source **voice AI gateway** for hardware and apps: accounts + chat / ASR / 
 | **Noncommercial** (personal, research, hobby) | Free — [PolyForm Noncommercial 1.0.0](LICENSE) |
 | **Commercial** (product, company, OEM) | Requires a license — see **[COMMERCIAL.md](COMMERCIAL.md)** |
 
+## 📘 Integration docs — start here
+
+**Building a talking device?** Open one WebSocket, push mic PCM, play the PCM that comes back. Recognition, LLM, speech synthesis, conversation memory and barge-in all run on the gateway.
+
+| Guide | For |
+|---|---|
+| **[Voice session: one connection, whole conversation](docs/voice-session.md)** ([中文](docs/voice-session.zh.md)) | Robots, toys, ESP32 boards — **recommended** |
+| [curl walkthrough: account → device token → first call](examples/curl_hardware_flow.md) | Provisioning and quick testing |
+| [ESP32 sketch](examples/esp32/) | Minimal board example |
+| [Individual endpoints](#api-surface) (chat / TTS / ASR) | Apps that want to drive each step themselves |
+
 ### 20-minute path
 
 ```bash
@@ -23,6 +34,7 @@ chmod +x examples/e2e_smoke.sh && ./examples/e2e_smoke.sh
 
 - Full curl flow: [examples/curl_hardware_flow.md](examples/curl_hardware_flow.md)
 - ESP32 sketch: [examples/esp32/](examples/esp32/)
+- Voice session protocol: [docs/voice-session.md](docs/voice-session.md)
 
 ## Design choices
 
@@ -51,6 +63,7 @@ Chat, speech-to-text, and text-to-speech each pick a provider **independently** 
 | `POST /api/v1/audio/tts/stream` | Streaming speech synthesis, emits raw PCM as it's generated (sample rate depends on the provider — carried in the response's `Content-Type`), low first-byte latency, good for play-as-you-receive |
 | `POST /api/v1/asr` | Full-recording transcription |
 | `WS /api/v1/asr/stream` | Real-time streaming speech recognition relay, text comes back as you speak |
+| `WS /api/v1/voice/session` | **Full voice conversation on one connection**: mic PCM up → ASR → streaming chat → sentence-by-sentence TTS → PCM down, multi-turn context and barge-in. See [docs/voice-session.md](docs/voice-session.md) |
 
 ## Quick start
 
@@ -63,7 +76,7 @@ curl http://localhost:8000/api/v1/health
 
 ## Hardware integration guide (e.g. ESP32)
 
-Prefer the packaged paths: **[examples/curl_hardware_flow.md](examples/curl_hardware_flow.md)** and **[examples/esp32/](examples/esp32/)**. Summary below.
+Easiest path: **[voice session](docs/voice-session.md)** — one WebSocket does the whole conversation. The sections below describe the individual endpoints, for clients that want to orchestrate ASR → chat → TTS themselves. See also **[examples/curl_hardware_flow.md](examples/curl_hardware_flow.md)** and **[examples/esp32/](examples/esp32/)**.
 
 ### Auth
 

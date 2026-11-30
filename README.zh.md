@@ -11,6 +11,17 @@
 | **非商业**（个人、研究、业余硬件） | 免费 — [PolyForm Noncommercial 1.0.0](LICENSE) |
 | **商业**（产品、公司、OEM） | 需授权 — 见 **[COMMERCIAL.md](COMMERCIAL.md)** |
 
+## 📘 对接文档 — 从这里开始
+
+**在做会说话的设备？** 建一条 WebSocket，推麦克风 PCM，播放收到的 PCM 就行。识别、大模型、语音合成、多轮上下文和打断都由网关完成。
+
+| 文档 | 适用 |
+|---|---|
+| **[语音会话：一条连接完成整轮对话](docs/voice-session.zh.md)**（[English](docs/voice-session.md)） | 机器人、玩具、ESP32 板子——**推荐** |
+| [curl 全流程：账号 → 设备 token → 第一次调用](examples/curl_hardware_flow.md) | 配网、快速测试 |
+| [ESP32 示例](examples/esp32/) | 最小板端示例 |
+| [单独接口](#能力清单)（对话 / 合成 / 识别） | 想自己编排每一步的 App |
+
 ### 20 分钟跑通
 
 ```bash
@@ -23,6 +34,7 @@ chmod +x examples/e2e_smoke.sh && ./examples/e2e_smoke.sh
 
 - curl 全流程：[examples/curl_hardware_flow.md](examples/curl_hardware_flow.md)
 - ESP32 示例：[examples/esp32/](examples/esp32/)
+- 语音会话协议：[docs/voice-session.zh.md](docs/voice-session.zh.md)
 
 ## 设计取舍
 
@@ -51,6 +63,7 @@ chmod +x examples/e2e_smoke.sh && ./examples/e2e_smoke.sh
 | `POST /api/v1/audio/tts/stream` | 流式语音合成，边合成边吐裸 PCM（采样率因服务商而异，响应的 `Content-Type` 里带具体值），首字延迟低，适合边收边播 |
 | `POST /api/v1/asr` | 整段录音文件识别 |
 | `WS /api/v1/asr/stream` | 实时流式语音识别中继，边说边出文字 |
+| `WS /api/v1/voice/session` | **一条连接完成语音对话**：上行麦克风 PCM → 识别 → 流式对话 → 逐句合成 → 下行 PCM，支持多轮上下文和打断。见 [docs/voice-session.zh.md](docs/voice-session.zh.md) |
 
 ## 快速开始
 
@@ -63,7 +76,7 @@ curl http://localhost:8000/api/v1/health
 
 ## 硬件接入（比如 ESP32）指南
 
-推荐直接看 **[examples/curl_hardware_flow.md](examples/curl_hardware_flow.md)** 与 **[examples/esp32/](examples/esp32/)**。下文为摘要。
+最省事的方式是 **[语音会话](docs/voice-session.zh.md)**：一条 WebSocket 完成整轮对话。下文介绍的是单独接口，适合想自己编排识别 → 对话 → 合成的客户端。另见 **[examples/curl_hardware_flow.md](examples/curl_hardware_flow.md)** 与 **[examples/esp32/](examples/esp32/)**。
 
 ### 鉴权
 

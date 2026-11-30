@@ -7,7 +7,7 @@ from slowapi.errors import RateLimitExceeded
 
 from app.config import get_settings
 from app.database import init_db
-from app.routers import auth, proxy, health
+from app.routers import auth, proxy, health, voice
 from app.ratelimit import limiter
 
 settings = get_settings()
@@ -21,7 +21,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title=settings.app_name,
-    version="1.2.0",
+    version="1.3.0",
     lifespan=lifespan,
     docs_url="/docs" if settings.debug else None,
     redoc_url="/redoc" if settings.debug else None,
@@ -50,4 +50,5 @@ app.add_middleware(
 
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
 app.include_router(proxy.router, prefix="/api/v1", tags=["proxy"])
+app.include_router(voice.router, prefix="/api/v1", tags=["voice"])
 app.include_router(health.router, prefix="/api/v1", tags=["health"])
