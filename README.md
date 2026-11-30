@@ -170,7 +170,7 @@ If you point `REALTIME_ASR_WS_URL` at a different provider (e.g. OpenAI's Realti
 `POST /api/v1/audio/tts/stream`, body:
 
 ```json
-{ "input": { "text": "text to synthesize" }, "voice": "longxiaochun" }
+{ "input": { "text": "text to synthesize" }, "voice": "longxiaochun_v2" }
 ```
 
 The response is a raw PCM stream — check the `Content-Type` header (`audio/L16; rate=<N>; channels=1`) for the actual sample rate, since it depends on the provider (DashScope: 22050Hz, OpenAI: 24000Hz). Feed it straight to your audio output (e.g. ESP32's I2S playback) as you receive it, no decoding needed. The `voice` value is provider-specific — DashScope's CosyVoice voices vs. OpenAI's (`alloy`, `echo`, `fable`, ...).

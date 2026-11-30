@@ -32,7 +32,7 @@ wss://<你的网关>/api/v1/voice/session?token=saiyia_d_…
 {
   "type": "start",
   "system_prompt": "你是一只叫豆豆的小狗，说话简短可爱。",
-  "voice": "longxiaochun",
+  "voice": "longxiaochun_v2",
   "language_hints": ["zh", "en"],
   "barge_in": true
 }
@@ -41,7 +41,7 @@ wss://<你的网关>/api/v1/voice/session?token=saiyia_d_…
 | 字段 | 必填 | 说明 |
 |---|---|---|
 | `system_prompt` | 否 | 角色人设，最长 4000 字（`VOICE_MAX_SYSTEM_PROMPT_CHARS`）；不填用 `VOICE_DEFAULT_SYSTEM_PROMPT` |
-| `voice` | 否 | 合成音色，取值看服务商（DashScope CosyVoice 如 `longxiaochun`，OpenAI 如 `alloy`） |
+| `voice` | 否 | 合成音色，取值看服务商（DashScope CosyVoice 如 `longxiaochun_v2`，OpenAI 如 `alloy`） |
 | `language_hints` | 否 | 识别语种提示，默认 `["zh","en"]` |
 | `barge_in` | 否 | 默认 `true`：回答过程中用户开口就打断。设备**没有回声消除**时建议设 `false`，否则自己播放的声音会把自己打断 |
 
@@ -160,5 +160,5 @@ asyncio.run(main())
 
 ## 说明
 
-- 实时识别使用 DashScope `paraformer-realtime-v2` 协议（`REALTIME_ASR_WS_URL`）。对话和合成跟随 `CHAT_PROVIDER` / `TTS_PROVIDER`。
+- 实时识别使用 DashScope 实时识别协议（`REALTIME_ASR_WS_URL`），模型由 `REALTIME_ASR_MODEL` 指定（默认 `paraformer-realtime-v2`，也可用 `fun-asr-realtime`）。对话和合成跟随 `CHAT_PROVIDER` / `TTS_PROVIDER`。
 - 上下文只保存在本次连接内，最多保留 `VOICE_HISTORY_TURNS`（默认 10）轮，断开即清空，服务端不存对话记录。

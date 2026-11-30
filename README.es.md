@@ -100,7 +100,7 @@ Si apuntas `REALTIME_ASR_WS_URL` a otro proveedor (p. ej. la Realtime API de Ope
 `POST /api/v1/audio/tts/stream`, cuerpo:
 
 ```json
-{ "input": { "text": "texto a sintetizar" }, "voice": "longxiaochun" }
+{ "input": { "text": "texto a sintetizar" }, "voice": "longxiaochun_v2" }
 ```
 
 La respuesta es un stream de PCM crudo — revisa la cabecera `Content-Type` (`audio/L16; rate=<N>; channels=1`) para saber la frecuencia de muestreo real, que depende del proveedor (DashScope: 22050Hz, OpenAI: 24000Hz). Pásalo directamente a tu salida de audio (p. ej. la reproducción I2S del ESP32) a medida que lo recibes, sin necesidad de decodificar. El valor de `voice` también es específico de cada proveedor — las voces de CosyVoice de DashScope frente a las de OpenAI (`alloy`, `echo`, `fable`...).

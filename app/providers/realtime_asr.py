@@ -143,4 +143,4 @@ def get_realtime_asr(settings: Settings) -> RealtimeASR:
     )
     if not auth and settings.realtime_asr_ws_url.startswith("wss://dashscope"):
         raise ValueError("ALIBABA_API_KEY / REALTIME_ASR_AUTH_HEADER is not set")
-    return DashScopeRealtimeASR(settings.realtime_asr_ws_url, auth)
+    return DashScopeRealtimeASR(settings.realtime_asr_ws_url, auth, settings.realtime_asr_model)

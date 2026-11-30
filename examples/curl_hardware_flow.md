@@ -60,7 +60,7 @@ Streaming: set `"stream": true` and read SSE/chunked body.
 curl -s -N -X POST "$BASE/audio/tts/stream" \
   -H "Authorization: Bearer $DEVICE_TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{"input":{"text":"Hello from saiyia"},"voice":"longxiaochun"}' \
+  -d '{"input":{"text":"Hello from saiyia"},"voice":"longxiaochun_v2"}' \
   -o /tmp/out.pcm -D /tmp/tts.headers
 # Sample rate is in Content-Type: audio/L16; rate=22050; channels=1
 ```

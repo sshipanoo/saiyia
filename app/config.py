@@ -35,6 +35,13 @@ class Settings(BaseSettings):
     openai_chat_model: str = "gpt-4o-mini"
     openai_tts_model: str = "tts-1"
     openai_asr_model: str = "whisper-1"
+    # DashScope models. cosyvoice-v1 has been retired; its voices carry no suffix,
+    # cosyvoice-v2 voices end in _v2 (e.g. longxiaochun_v2).
+    dashscope_tts_model: str = "cosyvoice-v2"
+    dashscope_tts_voice: str = "longxiaochun_v2"
+    # Model for the /voice/session pipeline (DashScope realtime protocol),
+    # e.g. paraformer-realtime-v2 or fun-asr-realtime.
+    realtime_asr_model: str = "paraformer-realtime-v2"
 
     # Real-time streaming ASR is implemented as a transparent WebSocket relay
     # (see app/routers/proxy.py) — the server doesn't interpret the protocol,

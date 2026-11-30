@@ -41,7 +41,7 @@ An `Authorization: Bearer saiyia_d_…` header works too. Send `start` **within 
 | Field | Required | Meaning |
 |---|---|---|
 | `system_prompt` | no | Persona, up to 4000 chars (`VOICE_MAX_SYSTEM_PROMPT_CHARS`); defaults to `VOICE_DEFAULT_SYSTEM_PROMPT` |
-| `voice` | no | TTS voice, provider-specific (DashScope CosyVoice e.g. `longxiaochun`, OpenAI e.g. `alloy`) |
+| `voice` | no | TTS voice, provider-specific (DashScope CosyVoice e.g. `longxiaochun_v2`, OpenAI e.g. `alloy`) |
 | `language_hints` | no | Recognition language hints, default `["zh","en"]` |
 | `barge_in` | no | Default `true`: the user speaking during an answer interrupts it. Set `false` on devices **without echo cancellation**, or the device's own speaker will interrupt itself |
 
@@ -160,5 +160,5 @@ Play it: `ffplay -f s16le -ar 22050 -ac 1 reply.pcm` (use the rate from `tts.sta
 
 ## Notes
 
-- Realtime recognition speaks DashScope's `paraformer-realtime-v2` protocol (`REALTIME_ASR_WS_URL`). Chat and TTS follow `CHAT_PROVIDER` / `TTS_PROVIDER`.
+- Realtime recognition speaks DashScope's realtime protocol (`REALTIME_ASR_WS_URL`); the model is `REALTIME_ASR_MODEL` (default `paraformer-realtime-v2`, `fun-asr-realtime` also works). Chat and TTS follow `CHAT_PROVIDER` / `TTS_PROVIDER`.
 - Context lives only within the connection, capped at `VOICE_HISTORY_TURNS` (default 10) turns, and is discarded on disconnect; the server stores no conversation logs.

@@ -150,7 +150,7 @@ WebSocket 也可 `?token=xxx`（JWT 或 `saiyia_d_…` 均可）。
 `POST /api/v1/audio/tts/stream`，body：
 
 ```json
-{ "input": { "text": "要合成的文字" }, "voice": "longxiaochun" }
+{ "input": { "text": "要合成的文字" }, "voice": "longxiaochun_v2" }
 ```
 
 响应是裸 PCM 流——具体采样率看响应头 `Content-Type`（`audio/L16; rate=<N>; channels=1`），因服务商而异（DashScope 是 22050Hz，OpenAI 是 24000Hz）。边收边喂给音频输出（比如 ESP32 的 I2S 播放）即可，不需要解码。`voice` 参数的取值也是服务商专属的——DashScope 的 CosyVoice 音色 vs OpenAI 的（`alloy`、`echo`、`fable`……）。

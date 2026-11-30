@@ -44,8 +44,9 @@ class DashScopeTTS:
 
     sample_rate = 22050
 
-    def __init__(self, api_key: str):
+    def __init__(self, api_key: str, model: str = "cosyvoice-v2"):
         self.api_key = api_key
+        self.model = model
 
     async def _connect(self):
         headers = {"Authorization": f"Bearer {self.api_key}"}
@@ -73,7 +74,7 @@ class DashScopeTTS:
                 "header": {"action": "run-task", "task_id": task_id, "streaming": "duplex"},
                 "payload": {
                     "task_group": "audio", "task": "tts", "function": "SpeechSynthesizer",
-                    "model": "cosyvoice-v1",
+                    "model": self.model,
                     "parameters": {"text_type": "PlainText", "voice": voice,
                                    "format": audio_format, "sample_rate": sample_rate},
                     "input": {},
@@ -144,7 +145,7 @@ def default_tts_voice(settings: Settings) -> str:
     """Provider-appropriate default voice (DashScope CosyVoice vs OpenAI)."""
     if settings.tts_provider == "openai":
         return "alloy"
-    return "longxiaochun"
+    return settings.dashscope_tts_voice
 
 
 def get_tts_provider(settings: Settings) -> TTSProvider:
@@ -155,5 +156,5 @@ def get_tts_provider(settings: Settings) -> TTSProvider:
     if settings.tts_provider == "dashscope":
         if not settings.alibaba_api_key:
             raise ValueError("ALIBABA_API_KEY is not set")
-        return DashScopeTTS(settings.alibaba_api_key)
+        return DashScopeTTS(settings.alibaba_api_key, settings.dashscope_tts_model)
     raise ValueError(f"Unknown tts_provider: {settings.tts_provider!r}")

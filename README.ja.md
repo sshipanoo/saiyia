@@ -100,7 +100,7 @@ WebSocket のハンドシェイクでカスタムヘッダーを設定できな�
 `POST /api/v1/audio/tts/stream`、リクエストボディ：
 
 ```json
-{ "input": { "text": "合成したいテキスト" }, "voice": "longxiaochun" }
+{ "input": { "text": "合成したいテキスト" }, "voice": "longxiaochun_v2" }
 ```
 
 レスポンスは生 PCM ストリームです——実際のサンプルレートはプロバイダーによって異なるため、`Content-Type` ヘッダー（`audio/L16; rate=<N>; channels=1`）を確認してください（DashScope は 22050Hz、OpenAI は 24000Hz）。デコード不要で、受信しながらそのままオーディオ出力（ESP32 の I2S 再生など）に流し込めます。`voice` の値もプロバイダー固有です——DashScope の CosyVoice の音色 vs OpenAI の音色（`alloy`、`echo`、`fable` など）。
